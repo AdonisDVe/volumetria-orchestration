@@ -1,0 +1,84 @@
+version: '3.8'
+
+services:
+  # Backend - Data layer and database
+  backend:
+    build: ./volumetria-backend
+    container_name: volumetria_backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite:///instance/volumetria.db
+      - FLASK_ENV=production
+      - SECRET_KEY=${SECRET_KEY:-change-this-secret-key-in-production}
+      - CORS_ORIGINS=http://localhost:3000,http://localhost:5000
+    volumes:
+      - backend-data:/app/instance
+      - ./volumetria-backend:/app
+    networks:
+      - volumetria_net
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/health')" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # Middleware - Business logic and test orchestration
+  middleware:
+    build: ./volumetria-middleware
+    container_name: volumetria_middleware
+    ports:
+      - "5000:5000"
+      - "8089:8089" # Locust web UI
+    environment:
+      - BACKEND_URL=http://backend:8000
+      - FLASK_ENV=production
+      - SECRET_KEY=${SECRET_KEY:-change-this-secret-key-in-production}
+      - CORS_ORIGINS=http://localhost:3000
+    volumes:
+      - ./volumetria-middleware/locust_files:/app/locust_files
+      - ./volumetria-middleware/test_results:/app/test_results
+      - ./volumetria-middleware:/app
+    networks:
+      - volumetria_net
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:5000/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # Frontend - User interface
+  frontend:
+    build: ./volumetria-frontend
+    container_name: volumetria_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - MIDDLEWARE_URL=http://middleware:5000
+    networks:
+      - volumetria_net
+    depends_on:
+      middleware:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:3000" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+networks:
+  volumetria_net:
+    driver: bridge
+
+volumes:
+  backend-data:
+    driver: local

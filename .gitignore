@@ -1,0 +1,14 @@
+# Cloned repositories (no versionamos los repos en este repo)
+volumetria-backend/
+volumetria-middleware/
+volumetria-frontend/
+# Environment
+.env
+.env.local
+# Docker
+.docker/
+# IDE
+.vscode/
+.idea/
+# OS
+.DS_Store
